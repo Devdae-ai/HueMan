@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>HueMan — Mood Journal</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --nav-height:70px;
+    --accent:#ff8a4b;
+    --glass: rgba(255,255,255,0.6);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;font-family:"Poppins",system-ui,Arial,sans-serif}
+  html,body{height:100%;background:linear-gradient(135deg,#fff7f3,#f7fbff);-webkit-font-smoothing:antialiased}
+  body{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:16px;overflow:hidden}
+
+  /* App frame */
+  .app {
+    width:100%;
+    max-width:420px;
+    height:95vh;
+    border-radius:28px;
+    overflow:hidden;
+    position:relative;
+    box-shadow:0 30px 60px rgba(16,24,40,0.15);
+    background:linear-gradient(180deg, rgba(255,255,255,0.75), rgba(255,255,255,0.65));
+  }
+
+  /* Parallax background gradient (we will shift via JS) */
+  .bg {
+    position:absolute;inset:0;z-index:0;pointer-events:none;
+    background: linear-gradient(135deg,#ffd6a5 0%, #ffd6a5 20%, #f5c7ff 40%, #c9f0ff 70%, #fff4d1 100%);
+    transition: background 700ms ease;
+    transform-origin:center;
+    will-change:transform,background-position;
+  }
+
+  /* big soft bubbles for depth */
+  .bubbles { position:absolute; inset:0; z-index:1; pointer-events:none; overflow:hidden }
+  .bubble {
+    position:absolute;
+    background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.9), rgba(255,255,255,0.35));
+    border-radius:50%;
+    filter: blur(6px);
+    opacity:0.75;
+    transform:translateZ(0);
+  }
+
+  /* content area */
+  .content { position:relative; z-index:2; height:100%; display:flex; flex-direction:column; align-items:center; padding:22px 18px 92px; gap:10px; }
+
+  .screen { width:100%; height:100%; display:none; align-items:center; justify-content:flex-start; gap:8px; flex-direction:column; text-align:center; padding-top:36px }
+  .screen.active{display:flex;animation:fadeIn 420ms ease both}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  h1.title{font-family:"Quicksand",sans-serif;font-size:28px;color:#182026;letter-spacing:0.2px}
+  .subtitle{font-size:13px;color:#4b5563;margin-top:6px}
+
+  /* Landing */
+  .landing .get {
+    margin-top:22px;
+    background:linear-gradient(135deg,var(--accent),#ffd67a);
+    color:white;padding:14px 36px;border-radius:999px;border:0;font-weight:700;font-size:15px;
+    box-shadow:0 8px 28px rgba(255,138,75,0.18); cursor:pointer; transition:transform .25s ease, box-shadow .25s;
+  }
+  .landing .get:hover{ transform:translateY(-6px) scale(1.02); box-shadow:0 18px 40px rgba(255,138,75,0.22) }
+
+  /* HueMan mood selector */
+  .mood-area { width:100%; display:flex; flex-direction:column; align-items:center; gap:8px }
+  .face {
+    width:104px;height:104px;border-radius:999px;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(180deg,rgba(255,255,255,0.9),rgba(255,255,255,0.8));
+    box-shadow:0 10px 30px rgba(16,24,40,0.08), inset 0 -6px 12px rgba(0,0,0,0.03);
+    font-size:44px; transition: transform 420ms cubic-bezier(.22,.9,.32,1);
+  }
+  .mood-label{font-weight:700;color:#243246;font-size:16px;margin-top:6px;min-height:22px}
+
+  /* slider */
+  .slider-wrap{width:92%;margin-top:14px}
+  .slider {
+    width:100%; height:10px; border-radius:999px; background:rgba(255,255,255,0.7);
+    box-shadow:inset 0 2px 8px rgba(0,0,0,0.04); position:relative; touch-action:none;
+  }
+  .thumb {
+    position:absolute; top:50%; transform:translate(-50%,-50%); left:6%;
+    width:52px;height:52px;border-radius:999px;background:linear-gradient(135deg,#fff,#fff);
+    display:flex;align-items:center;justify-content:center;font-size:22px;border:3px solid rgba(255,255,255,0.8);
+    box-shadow:0 12px 30px rgba(16,24,40,0.12); transition:transform 200ms ease, left 220ms cubic-bezier(.22,.9,.32,1);
+    user-select:none;
+  }
+
+  .confirm { margin-top:10px;background:var(--accent);border:0;color:white;padding:10px 28px;border-radius:20px;font-weight:700;box-shadow:0 10px 30px rgba(255,138,75,0.14); cursor:pointer; }
+
+  /* Journal popup */
+  .popup {
+    position: absolute; left:50%; transform:translateX(-50%); bottom:-80%; width:94%; max-width:380px;height:44%;
+    border-radius:16px;background:white;padding:14px; box-shadow:0 20px 60px rgba(16,24,40,0.12);
+    transition:bottom 420ms cubic-bezier(.22,.9,.32,1); z-index:6; display:flex; flex-direction:column;
+  }
+  .popup.open{ bottom:calc(var(--nav-height) + 12px) }
+  .popup h3{font-size:16px;margin-bottom:8px}
+  .popup textarea{flex:1;border-radius:10px;border:1px solid #ececec;padding:10px;resize:none;font-size:14px}
+  .popup .row{display:flex;gap:8px;margin-top:10px}
+  .btn{flex:1;padding:10px;border-radius:12px;border:0;font-weight:700;cursor:pointer}
+  .btn.save{background:#2f8bff;color:white}
+  .btn.skip{background:transparent;border:1px solid #ddd;color:#333}
+
+  /* Minimal cute weekly chart */
+  .chart-card{width:92%;max-width:380px;background:linear-gradient(180deg, rgba(255,255,255,0.95), rgba(255,255,255,0.9)); padding:12px;border-radius:14px;box-shadow:0 8px 30px rgba(16,24,40,0.04); margin-top:12px}
+  .chart-row{display:flex;align-items:flex-end;justify-content:space-between;height:220px;padding:12px 8px;gap:8px}
+  .bar {
+    flex:1;border-radius:20px 20px 6px 6px; position:relative; display:flex; align-items:flex-end; justify-content:center; transition:height 600ms cubic-bezier(.22,.9,.32,1);
+    min-width:28px; margin:0 6px; overflow:visible;
+  }
+  .bar .emojiTop{position:absolute; top:-26px; font-size:20px; transition:transform 360ms ease}
+  .bar .day{position:absolute; bottom:-24px; font-size:12px; color:#6b7280}
+  .bar.empty{background:linear-gradient(180deg,#f3f4f6,#fff)}
+
+  .chart-legend{display:flex;justify-content:center;gap:10px;margin-top:8px;color:#6b7280;font-size:13px}
+
+  /* footer nav */
+  .footer {
+    position:absolute; left:50%; transform:translateX(-50%); bottom:12px; z-index:7;
+    width:92%; max-width:420px; height:var(--nav-height); background:rgba(8,10,12,0.96);
+    border-radius:36px; display:flex;align-items:center;justify-content:space-around; padding:8px 14px;
+    box-shadow:0 18px 50px rgba(8,10,12,0.2);
+  }
+  .nav-item { color:#cfcfcf; text-align:center; font-weight:600; font-size:12px; background:transparent;border:0; cursor:pointer; display:flex;align-items:center;flex-direction:column; gap:6px; width:26%; padding:8px 6px; border-radius:999px; transition:all 300ms ease }
+  .nav-item .icon{font-size:18px}
+  .nav-item.active{ color:white; background:linear-gradient(135deg,var(--accent),#ffd67a); box-shadow:0 8px 30px rgba(255,138,75,0.18); transform:translateY(-4px) scale(1.02) }
+
+  /* small screens tweak */
+  @media (max-width:380px){
+    .face{width:88px;height:88px;font-size:40px}
+    .thumb{width:46px;height:46px;font-size:20px}
+  }
+
+</style>
+</head>
+<body>
+  <div class="app" role="application" aria-label="HueMan app">
+    <div class="bg" id="bg"></div>
+
+    <!-- bubbles -->
+    <div class="bubbles" id="bubbles"></div>
+
+    <div class="content">
+      <!-- Landing -->
+      <section class="screen landing active" id="screen-home">
+        <h1 class="title">HueMan</h1>
+        <div class="subtitle">Tune into your feelings — gently</div>
+        <button class="get" id="startBtn">Get Started</button>
+      </section>
+
+      <!-- HueMan -->
+      <section class="screen hueman" id="screen-hueman" aria-hidden="true">
+        <h1 class="title">How are you feeling?</h1>
+        <div class="mood-area">
+          <div class="face" id="face">😊</div>
+          <div class="mood-label" id="moodLabel">Calm</div>
+
+          <div class="slider-wrap">
+            <div class="slider" id="slider" aria-label="Mood slider">
+              <div class="thumb" id="thumb">😊</div>
+            </div>
+          </div>
+
+          <button class="confirm" id="confirmBtn">Confirm</button>
+        </div>
+      </section>
+
+      <!-- Journal -->
+      <section class="screen journal" id="screen-journal" aria-hidden="true">
+        <h1 class="title">Weekly Mood</h1>
+        <div class="chart-card" aria-live="polite">
+          <div class="chart-row" id="chartRow"></div>
+          <div class="chart-legend" id="chartLegend"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Popup for entry note -->
+    <div class="popup" id="popup">
+      <h3 id="popupTitle">Add a note about your mood</h3>
+      <textarea id="popupNote" placeholder="How are you feeling?"></textarea>
+      <div class="row">
+        <button class="btn save" id="saveEntry">Done</button>
+        <button class="btn skip" id="skipEntry">Skip</button>
+      </div>
+    </div>
+
+    <!-- Footer nav -->
+    <div class="footer" role="navigation" aria-label="Main navigation">
+      <button class="nav-item active" id="navHome" data-screen="home"><div class="icon">🏠</div><div>Home</div></button>
+      <button class="nav-item" id="navHue" data-screen="hueman"><div class="icon">🙂</div><div>HueMan</div></button>
+      <button class="nav-item" id="navJournal" data-screen="journal"><div class="icon">📓</div><div>Journal</div></button>
+    </div>
+  </div>
+
+<script>
+/* -----------------------------
+   App data + config
+   -----------------------------*/
+const EMOTIONS = [
+  { emoji:'😄', label:'Joyful', colorA:'#ffd6a5', colorB:'#ffb3a7', value:5 },
+  { emoji:'😊', label:'Calm', colorA:'#fff7b2', colorB:'#c9f0ff', value:4 },
+  { emoji:'😐', label:'Neutral', colorA:'#d8f7d8', colorB:'#e6f7ff', value:3 },
+  { emoji:'😔', label:'Sad', colorA:'#cce7ff', colorB:'#f0f0ff', value:2 },
+  { emoji:'😡', label:'Angry', colorA:'#ffd6d6', colorB:'#ffb3b3', value:1 },
+  { emoji:'😨', label:'Anxious', colorA:'#e6d9ff', colorB:'#cbd3ff', value:0 }
+];
+
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const STORAGE_KEY = 'hueman_weekly_entries_v1';
+
+/* -----------------------------
+   Local state
+   -----------------------------*/
+let state = {
+  activeScreen: 'home',
+  currentIndex: 1, // default Calm
+  weekData: loadFromStorage(), // array of 7 day entries {day, emoji, colorA, colorB, value, note}
+};
+
+/* ensure weekData shape */
+if(!state.weekData || state.weekData.length !== 7){
+  state.weekData = DAYS.map((d, i)=>({ day:d, emoji:'', colorA:'#f3f4f6', colorB:'#fff', value:0, note:'' }));
+  saveToStorage();
+}
+
+/* -----------------------------
+   DOM refs
+   -----------------------------*/
+const bg = document.getElementById('bg');
+const bubblesWrap = document.getElementById('bubbles');
+const screenHome = document.getElementById('screen-home');
+const screenHue = document.getElementById('screen-hueman');
+const screenJournal = document.getElementById('screen-journal');
+const startBtn = document.getElementById('startBtn');
+const face = document.getElementById('face');
+const moodLabel = document.getElementById('moodLabel');
+const slider = document.getElementById('slider');
+const thumb = document.getElementById('thumb');
+const confirmBtn = document.getElementById('confirmBtn');
+const popup = document.getElementById('popup');
+const popupNote = document.getElementById('popupNote');
+const saveEntry = document.getElementById('saveEntry');
+const skipEntry = document.getElementById('skipEntry');
+const chartRow = document.getElementById('chartRow');
+const chartLegend = document.getElementById('chartLegend');
+const navItems = document.querySelectorAll('.nav-item');
+
+/* -----------------------------
+   Utils: storage + format
+   -----------------------------*/
+function saveToStorage(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state.weekData));
+}
+function loadFromStorage(){
+  try{ return JSON.parse(localStorage.getItem(STORAGE_KEY)); }catch(e){return null;}
+}
+function formatDateNow(){ return new Date().toISOString(); }
+
+/* -----------------------------
+   Bubbles (bigger + parallax)
+   -----------------------------*/
+function createBubbles(){
+  bubblesWrap.innerHTML='';
+  const count = 10;
+  for(let i=0;i<count;i++){
+    const b=document.createElement('div'); b.className='bubble';
+    const size = 80 + Math.random()*140; // bigger
+    b.style.width = b.style.height = size + 'px';
+    b.style.left = (5 + Math.random()*90) + '%';
+    b.style.bottom = (-40 - Math.random()*120) + 'px';
+    b.style.opacity = 0.45 + Math.random()*0.35;
+    b.style.transform = `translateZ(0)`;
+    b.style.transition = 'transform 1s linear';
+    bubblesWrap.appendChild(b);
+    // floating animation via CSS transform + JS parallax will move them
+    animateBubble(b, 12000 + Math.random()*12000);
+  }
+}
+function animateBubble(el, dur){
+  el.animate([{transform:'translateY(0)'},{transform:`translateY(-140vh)`}],{duration:dur,iterations:Infinity,easing:'linear'});
+}
+createBubbles();
+
+/* -----------------------------
+   Screen navigation helper
+   -----------------------------*/
+function showScreen(name){
+  state.activeScreen = name;
+  // screens
+  screenHome.classList.toggle('active', name==='home');
+  screenHue.classList.toggle('active', name==='hueman');
+  screenJournal.classList.toggle('active', name==='journal');
+  // nav items
+  navItems.forEach(n=> n.classList.toggle('active', n.dataset.screen===name));
+  // small body/bg parallax change
+  if(name==='home'){
+    bg.style.background = `linear-gradient(135deg,#ffd6a5 0%, #ffd6a5 20%, #f5c7ff 40%, #c9f0ff 70%, #fff4d1 100%)`;
+  } else if(name==='hueman'){
+    // set based on current emotion
+    applyEmotionGradient(state.currentIndex);
+  } else {
+    // journal
+    bg.style.background = `linear-gradient(135deg,#f7f8fb 0%, #ffffff 100%)`;
+  }
+}
+
+/* wire nav clicks */
+document.getElementById('navHome').addEventListener('click', ()=>showScreen('home'));
+document.getElementById('navHue').addEventListener('click', ()=>showScreen('hueman'));
+document.getElementById('navJournal').addEventListener('click', ()=>showScreen('journal'));
+
+/* landing start button */
+startBtn.addEventListener('click', ()=>{
+  // animated transition -> HueMan
+  showScreen('hueman');
+  // small entrance anim
+  thumb.style.transform = 'translateY(-8px)';
+  setTimeout(()=> thumb.style.transform = '', 420);
+});
+
+/* -----------------------------
+   Mood slider + parallax color
+   -----------------------------*/
+let dragging = false;
+let pointerId = null;
+
+function setEmotionByIndex(i, instant=false){
+  const idx = Math.max(0, Math.min(EMOTIONS.length-1, i));
+  state.currentIndex = idx;
+  const emo = EMOTIONS[idx];
+  face.textContent = emo.emoji;
+  moodLabel.textContent = emo.label;
+  // rotate face slightly based on index
+  const angle = (idx - (EMOTIONS.length-1)/2) * 8;
+  face.style.transform = `rotate(${angle}deg) translateY(${Math.abs(angle)/8 * -6}px)`;
+  // parallax gradient: blend colorA->colorB
+  applyEmotionGradient(idx);
+  // set thumb emoji
+  thumb.textContent = emo.emoji;
+  // parallax on bubbles (slower)
+  parallaxBubbles(idx);
+}
+
+function applyEmotionGradient(idx){
+  const e = EMOTIONS[idx];
+  const g = `linear-gradient(135deg, ${e.colorA} 0%, ${e.colorB} 70%)`;
+  // smooth transition
+  bg.style.transition = 'background 600ms cubic-bezier(.22,.9,.32,1)';
+  bg.style.background = g;
+}
+
+function parallaxBubbles(idx){
+  const factor = (idx / (EMOTIONS.length-1)) - 0.5; // -0.5..0.5
+  const els = document.querySelectorAll('.bubble');
+  els.forEach((b,i)=>{
+    const depth = 8 + (i%3)*6;
+    const translateX = factor * (i%5+1) * 8;
+    b.style.transform = `translateX(${translateX}px)`;
+  });
+}
+
+/* pointer handlers */
+slider.addEventListener('pointerdown', (e)=>{
+  dragging = true; pointerId = e.pointerId; slider.setPointerCapture(pointerId);
+  thumb.style.transition = 'none';
+});
+slider.addEventListener('pointermove', (e)=>{
+  if(!dragging || e.pointerId!==pointerId) return;
+  handleSlide(e.clientX);
+});
+slider.addEventListener('pointerup', (e)=>{
+  if(e.pointerId!==pointerId) return;
+  dragging = false; slider.releasePointerCapture(pointerId);
+  thumb.style.transition = 'left 260ms cubic-bezier(.22,.9,.32,1), transform 160ms ease';
+  // show confirm btn by small pulse
+  confirmBtn.animate([{transform:'scale(0.98)'},{transform:'scale(1)'}],{duration:260});
+});
+slider.addEventListener('pointercancel', ()=>{ dragging=false; });
+
+/* click/tap support */
+slider.addEventListener('click', (e)=>{ handleSlide(e.clientX); });
+
+function handleSlide(clientX){
+  const rect = slider.getBoundingClientRect();
+  let x = clientX - rect.left;
+  x = Math.max(6, Math.min(x, rect.width-6));
+  const leftPct = (x / rect.width);
+  thumb.style.left = `${x}px`;
+  // smooth index float
+  const floatIndex = leftPct * (EMOTIONS.length-1);
+  const near = Math.round(floatIndex);
+  setEmotionByIndex(near);
+  // subtle parallax on bg position
+  bg.style.backgroundPosition = `${20 + leftPct*60}% 40%`;
+}
+
+/* init */
+setEmotionByIndex(state.currentIndex);
+
+/* Confirm -> open popup */
+confirmBtn.addEventListener('click', ()=>{
+  popup.classList.add('open');
+  popupNote.value = '';
+  // title shows emotion
+  document.getElementById('popupTitle').textContent = `You're ${EMOTIONS[state.currentIndex].label}`;
+});
+
+/* Save entry -> stores for today (day index) and updates chart */
+saveEntry.addEventListener('click', ()=>{
+  saveMoodEntry(popupNote.value.trim());
+  popup.classList.remove('open');
+});
+skipEntry.addEventListener('click', ()=>{
+  saveMoodEntry('');
+  popup.classList.remove('open');
+});
+
+/* Save logic: we store per-day (using local week array). Today index */
+function saveMoodEntry(note){
+  const todayIndex = (new Date()).getDay(); // 0..6
+  const emo = EMOTIONS[state.currentIndex];
+  state.weekData[todayIndex] = {
+    day: DAYS[todayIndex],
+    emoji: emo.emoji,
+    colorA: emo.colorA,
+    colorB: emo.colorB,
+    value: emo.value,
+    note: note,
+    ts: formatDateNow()
+  };
+  saveToStorage();
+  renderChart(); // live update
+  showScreen('journal');
+}
+
+/* -----------------------------
+   Chart rendering (minimal cute style)
+   -----------------------------*/
+function renderChart(){
+  chartRow.innerHTML = '';
+  chartLegend.innerHTML = '';
+  // compute max value for scaling (use 0..5)
+  const maxVal = 5;
+  state.weekData.forEach((d, idx)=>{
+    const bar = document.createElement('div'); bar.className='bar';
+    const val = d.value || 0;
+    const heightPct = (val / maxVal) * 100;
+    const heightPx = Math.max(14, Math.round((heightPct/100)*160 + 12)); // friendly min height
+    bar.style.height = heightPx + 'px';
+    // gradient background if has data
+    if(d.emoji){
+      bar.style.background = `linear-gradient(180deg, ${d.colorB}, ${d.colorA})`;
+      bar.classList.remove('empty');
+    } else {
+      bar.style.background = 'linear-gradient(180deg,#f3f4f6,#fff)';
+      bar.classList.add('empty');
+    }
+    // emoji top
+    const em = document.createElement('div'); em.className='emojiTop'; em.textContent = d.emoji || '•';
+    // small bounce when data exists
+    if(d.emoji){
+      em.style.transform = 'translateY(-4px)';
+      em.animate([{transform:'translateY(-10px)'},{transform:'translateY(-4px)'}],{duration:600,iterations:1});
+    }
+    // day label
+    const label = document.createElement('div'); label.className='day'; label.textContent = d.day;
+    bar.appendChild(em);
+    bar.appendChild(label);
+    // click to view detail
+    bar.addEventListener('click', ()=> showEntryDetail(d, idx));
+    chartRow.appendChild(bar);
+  });
+
+  // legend: show counts or a tiny summary
+  const hasAny = state.weekData.some(d=>d.emoji);
+  if(!hasAny){
+    chartLegend.textContent = 'No entries yet — confirm a mood in HueMan to add for today';
+  } else {
+    const last = state.weekData.filter(d=>d.emoji).slice(-1)[0];
+    chartLegend.textContent = `Latest: ${last.day} — ${last.emoji} ${last.note?('• "'+last.note+'"'):''}`;
+  }
+}
+function showEntryDetail(entry, idx){
+  // show detail in popup-style quick overlay (reuse popup)
+  document.getElementById('popupTitle').textContent = `${entry.day} • ${entry.emoji || 'No mood'}`;
+  popupNote.value = entry.note || '';
+  popup.classList.add('open');
+  // when saved will replace entry
+}
+
+/* -----------------------------
+   Helpers + init
+   -----------------------------*/
+renderChart();
+
+/* helper to save and reload */
+function saveToStorage(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state.weekData)); }
+function loadFromStorage(){ try{ return JSON.parse(localStorage.getItem(STORAGE_KEY)) }catch(e){return null} }
+
+/* small parallax when switching screens */
+function animateNavSelect(btn){
+  btn.animate([{transform:'translateY(0)'},{transform:'translateY(-6px)'},{transform:'translateY(0)'}],{duration:360});
+}
+
+/* wire nav items to screens (animated) */
+navItems.forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const scr = btn.dataset.screen;
+    // animate nav
+    animateNavSelect(btn);
+    // show screen (with transition)
+    showScreen(scr);
+  });
+});
+
+/* set active nav from showScreen */
+function showScreen(name){
+  // call local showScreen implementation earlier: avoid duplicate by moving implementation
+  // updating nav + screens:
+  navItems.forEach(n=> n.classList.toggle('active', n.dataset.screen===name));
+  document.getElementById('screen-home').classList.toggle('active', name==='home');
+  document.getElementById('screen-hueman').classList.toggle('active', name==='hueman');
+  document.getElementById('screen-journal').classList.toggle('active', name==='journal');
+  // background parallax changes
+  if(name==='home'){
+    bg.style.background = `linear-gradient(135deg,#ffd6a5 0%, #ffd6a5 20%, #f5c7ff 40%, #c9f0ff 70%, #fff4d1 100%)`;
+    // subtle bubble reset
+    parallaxBubbles(1);
+  } else if(name==='hueman'){
+    applyEmotionGradient(state.currentIndex);
+  } else {
+    bg.style.background = `linear-gradient(135deg,#f7f8fb 0%, #ffffff 100%)`;
+  }
+}
+
+/* expose old function reference for saving */
+function saveToStorage(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state.weekData));
+}
+
+/* restore from storage on load (if present) */
+(function restore(){
+  const raw = loadFromStorage();
+  if(raw && raw.length===7) state.weekData = raw;
+  renderChart();
+})();
+
+/* small keyboard accessibility: left/right arrow to change mood */
+document.addEventListener('keydown', (e)=>{
+  if(state.activeScreen !== 'hueman' && !document.getElementById('screen-hueman').classList.contains('active')) return;
+  if(e.key === 'ArrowLeft'){ setEmotionByIndex(Math.max(0, state.currentIndex-1)); thumbJump() }
+  if(e.key === 'ArrowRight'){ setEmotionByIndex(Math.min(EMOTIONS.length-1, state.currentIndex+1)); thumbJump() }
+});
+function thumbJump(){ const rect=slider.getBoundingClientRect(); const pos = (state.currentIndex/(EMOTIONS.length-1))*rect.width; thumb.style.left = `${pos}px` }
+
+/* set emotion by index external */
+function setEmotionByIndex(i){ setEmotionByIndexInner(i) }
+function setEmotionByIndexInner(i){
+  state.currentIndex = i;
+  const emo = EMOTIONS[i];
+  face.textContent = emo.emoji;
+  moodLabel.textContent = emo.label;
+  applyEmotionGradient(i);
+  thumb.textContent = emo.emoji;
+  parallaxBubbles(i);
+}
+
+/* initialize thumb position */
+setTimeout(()=> {
+  // position thumb at current index
+  const rect = slider.getBoundingClientRect();
+  const pos = (state.currentIndex/(EMOTIONS.length-1))*rect.width;
+  thumb.style.left = `${pos}px`;
+},120);
+
+/* fix small naming collision: re-define setEmotionByIndex used by keyboard */
+function setEmotionByIndex(i){
+  const idx = Math.max(0, Math.min(EMOTIONS.length-1, i));
+  state.currentIndex = idx;
+  const emo = EMOTIONS[idx];
+  face.textContent = emo.emoji;
+  moodLabel.textContent = emo.label;
+  thumb.textContent = emo.emoji;
+  // rotation
+  const angle = (idx - (EMOTIONS.length-1)/2) * 8;
+  face.style.transform = `rotate(${angle}deg) translateY(${Math.abs(angle)/8 * -6}px)`;
+  applyEmotionGradient(idx);
+  parallaxBubbles(idx);
+}
+
+/* small helper to format now timestamp */
+function formatDateNow(){ return new Date().toISOString(); }
+
+/* initialize UI */
+showScreen('home');
+setEmotionByIndex(1);
+
+</script>
+</body>
+</html>
